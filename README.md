@@ -53,12 +53,35 @@ Run as the desktop user, with the id from `secrets.yaml`:
 ```bash
 cd linux
 ./install.sh your-long-random-id
+```
+
+This installs a systemd user service that starts at login and restarts if it
+fails. Settings are in `~/.config/tv-light.conf`. Change `HA_URL` there if Home
+Assistant runs on another machine, then restart the service:
+
+```bash
+systemctl --user restart tv-light.service
+systemctl --user status tv-light.service
+```
+
+To see what it detects, play a fullscreen video and run:
+
+```bash
 ~/.local/bin/tv-light.sh --debug
 ```
 
-A fullscreen video should print `playing=true`. Then log out and in to start it
-automatically. Settings are in `~/.config/tv-light.conf`. Change `HA_URL` there
-if Home Assistant runs on another machine.
+It should print `playing=true`, and `playing=false` when paused. If it never
+changes, log out and in once so KWin loads the script.
+
+To uninstall:
+
+```bash
+systemctl --user disable --now tv-light.service
+kpackagetool6 --type=KWin/Script -r tvlight
+rm ~/.config/systemd/user/tv-light.service ~/.config/systemd/user/tv-fullscreen.target
+rm ~/.local/bin/tv-light.sh ~/.config/tv-light.conf
+systemctl --user daemon-reload
+```
 
 ## Good to know
 

@@ -9,7 +9,7 @@ for c in pactl curl kpackagetool6 kwriteconfig6 busctl; do
 done
 
 conf="$HOME/.config/tv-light.conf"
-mkdir -p ~/.local/bin ~/.config/systemd/user ~/.config/autostart
+mkdir -p ~/.local/bin ~/.config/systemd/user
 
 if [ -n "${1:-}" ] || [ ! -e "$conf" ]; then
   id="${1:-$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')}"
@@ -17,18 +17,20 @@ if [ -n "${1:-}" ] || [ ! -e "$conf" ]; then
 fi
 
 install -m 755 tv-light.sh ~/.local/bin/tv-light.sh
-install -m 644 tv-fullscreen.target ~/.config/systemd/user/
-cat > ~/.config/autostart/tv-light.desktop <<EOF
-[Desktop Entry]
-Type=Application
-Name=TV light
-Exec=$HOME/.local/bin/tv-light.sh
-EOF
+install -m 644 tv-fullscreen.target tv-light.service ~/.config/systemd/user/
+
+# Remove earlier manual setups, so the script never runs twice.
+rm -f ~/.config/autostart/tv-light.desktop
+systemctl --user stop tv-light.service 2>/dev/null || true
+pkill -u "$(id -u)" -f tv-light.sh || true
 
 systemctl --user daemon-reload
 kpackagetool6 --type=KWin/Script -i kwin 2>/dev/null || kpackagetool6 --type=KWin/Script -u kwin
 kwriteconfig6 --file kwinrc --group Plugins --key tvlightEnabled true
 busctl --user call org.kde.KWin /KWin org.kde.KWin reconfigure
 
-echo "Installed. The webhook id is in $conf"
-echo "Test with: ~/.local/bin/tv-light.sh --debug   Then log out and in."
+systemctl --user enable tv-light.service
+systemctl --user restart tv-light.service
+
+echo "Installed and running. The webhook id is in $conf"
+echo "Status: systemctl --user status tv-light.service"

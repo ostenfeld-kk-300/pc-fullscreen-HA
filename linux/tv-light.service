@@ -1,0 +1,10 @@
+[Unit]
+Description=TV light: report fullscreen video to Home Assistant
+
+[Service]
+ExecStart=%h/.local/bin/tv-light.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
