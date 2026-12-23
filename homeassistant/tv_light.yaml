@@ -1,0 +1,132 @@
+# Home Assistant package. Rename the entities marked in the README first.
+
+input_number:
+  couch_pre_tv_brightness:
+    name: Couch pre TV brightness
+    min: 0
+    max: 255
+    step: 1
+    icon: mdi:lightbulb
+
+template:
+  # Android TV box: asks over ADB which apps have a started media player.
+  - triggers:
+      - trigger: time_pattern
+        seconds: "/5"
+    actions:
+      - action: androidtv.adb_command
+        continue_on_error: true
+        target:
+          entity_id: media_player.bongotv_debug_usb
+        data:
+          # "echo done" is required: HA keeps the old response if output is empty.
+          command: >-
+            dumpsys audio | grep 'AudioPlaybackConfiguration.*state:started.*USAGE_MEDIA' | sed 's/.*pid:\([0-9]*\)\/.*/\1/' | sort -u | tr '\n' ' '; echo done
+    binary_sensor:
+      - name: BongoTV audio active
+        unique_id: bongotv_audio_active
+        state: >-
+          {{ (state_attr('media_player.bongotv_debug_usb', 'adb_response') or '')
+             is match('\d+ .*done$') }}
+
+  # Linux computer: linux/tv-light.sh reports fullscreen video here.
+  - triggers:
+      - trigger: webhook
+        webhook_id: !secret tv_light_webhook_id
+        allowed_methods:
+          - POST
+        local_only: true
+    binary_sensor:
+      - name: PC fullscreen playing
+        unique_id: pc_fullscreen_playing
+        state: "{{ trigger.json.playing }}"
+        # Clears the sensor if the computer sleeps or shuts down.
+        auto_off: "00:00:30"
+
+  # One combined sensor, so switching source never touches the light.
+  - binary_sensor:
+      - name: BongoTV playing
+        unique_id: bongotv_playing
+        delay_off: "00:00:20"
+        state: >-
+          {{ is_state('media_player.bongotv', 'playing')
+             or is_state('binary_sensor.bongotv_audio_active', 'on')
+             or is_state('binary_sensor.pc_fullscreen_playing', 'on') }}
+
+automation:
+  - id: couch_light_follows_bongotv
+    alias: Couch light follows BongoTV
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.bongotv_playing
+        from: "off"
+        to: "on"
+        id: start
+      - trigger: state
+        entity_id: binary_sensor.bongotv_playing
+        from: "on"
+        to: "off"
+        id: stop
+    actions:
+      - choose:
+          - conditions:
+              - condition: trigger
+                id: start
+              - condition: state
+                entity_id: light.couch
+                state: "on"
+            sequence:
+              - variables:
+                  b0: "{{ state_attr('light.couch', 'brightness') | int(255) }}"
+              # 0 means "not dimmed by us". Keep the saved value if a fade up was interrupted.
+              - if: "{{ states('input_number.couch_pre_tv_brightness') | int(0) == 0 }}"
+                then:
+                  - action: input_number.set_value
+                    target:
+                      entity_id: input_number.couch_pre_tv_brightness
+                    data:
+                      value: "{{ b0 }}"
+              - repeat:
+                  count: 25
+                  sequence:
+                    - action: light.turn_on
+                      target:
+                        entity_id: light.couch
+                      data:
+                        brightness: "{{ [(b0 * (25 - repeat.index) / 25) | int, 1] | max }}"
+                    - delay:
+                        milliseconds: 200
+              - action: light.turn_off
+                target:
+                  entity_id: light.couch
+          - conditions:
+              - condition: trigger
+                id: stop
+              - condition: numeric_state
+                entity_id: input_number.couch_pre_tv_brightness
+                above: 0
+            sequence:
+              - variables:
+                  b1: "{{ states('input_number.couch_pre_tv_brightness') | int(0) }}"
+              # If someone turned the light on during the film, leave it alone.
+              - if:
+                  - condition: state
+                    entity_id: light.couch
+                    state: "off"
+                then:
+                  - repeat:
+                      count: 25
+                      sequence:
+                        - action: light.turn_on
+                          target:
+                            entity_id: light.couch
+                          data:
+                            brightness: "{{ [(b1 * repeat.index / 25) | int, 1] | max }}"
+                        - delay:
+                            milliseconds: 200
+              - action: input_number.set_value
+                target:
+                  entity_id: input_number.couch_pre_tv_brightness
+                data:
+                  value: 0

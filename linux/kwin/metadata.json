@@ -1,0 +1,11 @@
+{
+  "KPlugin": {
+    "Id": "tvlight",
+    "Name": "TV light",
+    "Description": "Starts tv-fullscreen.target while the active window is fullscreen",
+    "Version": "1.0"
+  },
+  "KPackageStructure": "KWin/Script",
+  "X-Plasma-API": "javascript",
+  "X-Plasma-MainScript": "code/main.js"
+}
